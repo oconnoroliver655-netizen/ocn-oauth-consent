@@ -5,6 +5,7 @@
 // which checks signed issuer/client/resource + active consent/session per call.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {BROWSER_OPERATIONS, validBrowserPayload} from "./browser-operation-policy.mjs";
+import {DESKTOP_WRITE_OPERATIONS,validDesktopWritePayload} from "./desktop-operation-policy.mjs";
 import {classifyQueuePressure,parseExactContentRange,activeQueueComplete} from "./queue-pressure.mjs";
 import {validCancelReference,queuedCancelFilter,classifyCancelAfterRace} from "./cancel-queued.mjs";
 
@@ -184,7 +185,7 @@ const WINDOWS_OPS = new Set([
   "powershell","exec","desktop_health","window_list","screenshot",
   "uia_tree","code_search","audit_recent","process_sessions","process_read",
   "terminal_sessions","terminal_read","desktop_lease_status",
-  ...BROWSER_OPERATIONS
+  ...DESKTOP_WRITE_OPERATIONS,...BROWSER_OPERATIONS
 ]);
 const TERMINAL = new Set(["completed","failed","cancelled","expired"]);
 function validWindowsPayload(operation:string, payload:any):boolean {
@@ -192,6 +193,8 @@ function validWindowsPayload(operation:string, payload:any):boolean {
       Array.isArray(payload)) return false;
   const keys=Object.keys(payload);
   if(operation.startsWith("browser_"))return validBrowserPayload(operation,payload);
+  if(DESKTOP_WRITE_OPERATIONS.includes(operation))
+    return validDesktopWritePayload(operation,payload);
   // Existing native session output is read by an exact, non-cursor-moving
   // offset. Never accept a PID, negative offset, wait, input or launcher.
   if(operation==="process_read"||operation==="terminal_read"){
