@@ -1,7 +1,9 @@
 import {toExistingWindowsCall} from "./route-policy.mjs";
+import {DESKTOP_WRITE_OPERATIONS,validDesktopWritePayload} from "./desktop-operation-policy.mjs";
 const OPS=["powershell","exec","file_read","file_read_lines","file_write","file_append",
  "code_search","audit_recent","process_sessions","terminal_sessions",
  "desktop_health","window_list","screenshot","uia_tree","desktop_lease_status",
+ ...DESKTOP_WRITE_OPERATIONS,
  "browser_status","browser_connect","browser_tab_list","browser_snapshot",
  "browser_navigate","browser_click","browser_type","browser_navigate_back",
  "browser_tab_select","browser_disconnect"];
@@ -21,7 +23,9 @@ export function validRoutedCall(args){
  return args!==null&&typeof args==="object"&&!Array.isArray(args)&&
    Object.keys(args).every(k=>["operation","payload","intent"].includes(k))&&
    ALLOWED.has(args.operation)&&!!args.payload&&typeof args.payload==="object"&&
-   !Array.isArray(args.payload)&&(args.intent===undefined||INTENTS.has(args.intent));
+   !Array.isArray(args.payload)&&(args.intent===undefined||INTENTS.has(args.intent))&&
+   (!DESKTOP_WRITE_OPERATIONS.includes(args.operation)||
+    validDesktopWritePayload(args.operation,args.payload));
 }
 export function prepareRoutedWindowsRequest(args){
  if(!validRoutedCall(args))return {ok:false,error:"INVALID_ROUTED_WINDOWS_ARGUMENTS"};
