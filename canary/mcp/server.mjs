@@ -2,6 +2,7 @@ import {makeHandler, createBackend as createCiBackend, TOOLS as CI_TOOLS} from "
 import {WINDOWS_TOOLS,validWindowsCall,callWindowsOperation,RUN_WINDOWS_TOOL,validRunWindowsCall,runWindowsOperation,DIRECT_FILE_READ_TOOL,validDirectFileReadCall,directFileReadToWindowsCall,DIRECT_FILE_LINES_TOOL,validDirectFileLinesCall,directFileLinesToWindowsCall,DIRECT_CODE_SEARCH_TOOL,validDirectCodeSearchCall,directCodeSearchToWindowsCall,DIRECT_SESSION_TOOLS,validDirectSessionCall,directSessionToWindowsCall,SESSION_READ_TOOLS,validSessionReadCall,sessionReadToWindowsCall,ADMIN_POWERSHELL_TOOL,validAdminPowerShellCall,adminPowerShellToWindowsCall} from "./windows-tools.mjs";
 import {ROUTED_WINDOWS_TOOL,validRoutedCall,prepareRoutedWindowsRequest} from "./router-mcp.mjs";
 import {BROWSER_BATCH_TOOL,validBrowserBatch,buildBrowserBatchRequest} from "./browser-batch.mjs";
+import {DESKTOP_WRITE_OPERATIONS,validDesktopWritePayload} from "./desktop-operation-policy.mjs";
 import {REA_TOOLS,validReaCall,callReaTool} from "./rea-tools.mjs";
 import {MEMORY_TOOLS,validMemoryCall,callMemoryTool} from "./memory-tools.mjs";
 import {OPTIONAL_DIAGNOSTIC_TOOL,validOptionalDiagnosticCall,prepareOptionalDiagnostic,planOptionalDiagnosticAdmission} from "./optional-diagnostic-admission.mjs";
@@ -27,6 +28,19 @@ const DIRECT_BROWSER_TOOLS = DIRECT_BROWSER_OPERATIONS.map(name=>({
     openWorldHint:false
   }
 }));
+// Expose already-installed target-bound Desktop Agent operations as one owner-only
+// typed MCP tool. This adds no new Windows privileges or alternative executor.
+const DESKTOP_INTERACT_TOOL=Object.freeze({
+  name:"desktop_interact",
+  description:"Control the owner's existing Windows interactive Desktop Agent: window_focus/window_close, mouse_move/mouse_click, keyboard_type/key_press, uia_invoke/uia_set_value. Click and keystroke payloads MUST carry the currently verified expected_hwnd (and optionally expected_title_contains); the agent rechecks the foreground and takes a short-lived desktop lease. No elevated GUI, no UAC bypass. Returns queued command_id/nonce; poll_windows_operation for the actual result.",
+  inputSchema:{type:"object",properties:{
+    operation:{type:"string",enum:DESKTOP_WRITE_OPERATIONS},
+    payload:{type:"object",additionalProperties:true,
+      description:"Operation-specific fields. mouse_move: x,y. mouse_click: expected_hwnd, optional expected_title_contains,x,y,button,clicks,interval_ms. keyboard_type: expected_hwnd,text, optional expected_title_contains,interval_ms. key_press: expected_hwnd,key, optional modifiers,expected_title_contains. window_focus/window_close: hwnd. uia_invoke: hwnd and name or automation_id. uia_set_value: hwnd,name or automation_id,value."}
+  },required:["operation","payload"],additionalProperties:false},
+  securitySchemes:[{type:"oauth2",scopes:["openid","email"]}],
+  annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}
+});
 const PORT = Number(process.env.PORT || 10000);
 const ORIGIN = process.env.OCN_PUBLIC_ORIGIN || "";
 // Explicit browser origins only; OAuth bearer and owner checks are unchanged.
@@ -118,7 +132,7 @@ function toolList(oauthProbe=false){
     annotations:{readOnlyHint:name==="poll_machine_health",destructiveHint:false,openWorldHint:false}
   });
   // Reuse the already-installed OCN OAuth Probe plugin; no new ChatGPT plugin required.
-  if (oauthProbe) listed.push(...CI_TOOLS,...WINDOWS_TOOLS,RUN_WINDOWS_TOOL,DIRECT_FILE_READ_TOOL,DIRECT_FILE_LINES_TOOL,DIRECT_CODE_SEARCH_TOOL,...DIRECT_SESSION_TOOLS,...SESSION_READ_TOOLS,...DIRECT_BROWSER_TOOLS,BROWSER_BATCH_TOOL,...REA_TOOLS,...MEMORY_TOOLS,ADMIN_POWERSHELL_TOOL,ROUTED_WINDOWS_TOOL,QUEUE_PRESSURE_TOOL,OPTIONAL_DIAGNOSTIC_TOOL);
+  if (oauthProbe) listed.push(...CI_TOOLS,...WINDOWS_TOOLS,RUN_WINDOWS_TOOL,DIRECT_FILE_READ_TOOL,DIRECT_FILE_LINES_TOOL,DIRECT_CODE_SEARCH_TOOL,...DIRECT_SESSION_TOOLS,...SESSION_READ_TOOLS,...DIRECT_BROWSER_TOOLS,BROWSER_BATCH_TOOL,DESKTOP_INTERACT_TOOL,...REA_TOOLS,...MEMORY_TOOLS,ADMIN_POWERSHELL_TOOL,ROUTED_WINDOWS_TOOL,QUEUE_PRESSURE_TOOL,OPTIONAL_DIAGNOSTIC_TOOL);
   return listed;
 }
 function ownerChallenge(){
@@ -287,6 +301,9 @@ async function handle(req,res){
     (oauthProbePath && tool==="submit_routed_windows_operation") ? validRoutedCall(args) :
     (oauthProbePath && tool==="submit_admin_powershell") ? validAdminPowerShellCall(args) :
     (oauthProbePath && tool==="submit_optional_diagnostic") ? validOptionalDiagnosticCall(args) :
+    (oauthProbePath && tool==="desktop_interact") ?
+      keys==="operation,payload" && DESKTOP_WRITE_OPERATIONS.includes(args.operation) &&
+      validDesktopWritePayload(args.operation,args.payload) :
     (oauthProbePath && tool==="browser_batch") ? validBrowserBatch(args) :
     (oauthProbePath && typeof tool==="string" && tool.startsWith("rea_")) ? validReaCall(tool,args) :
     (oauthProbePath && typeof tool==="string" && tool.startsWith("memory_")) ? validMemoryCall(tool,args) : exactEmpty;
@@ -390,6 +407,20 @@ async function handle(req,res){
     }));
     return respond(res,200,ok(id,{
       content:[{type:"text",text:result.error||"Device diagnostic unavailable"}],isError:true
+    }));
+  }
+  // Owner-OAuth desktop control alias: retains the shared Render/Edge payload
+  // validation, interactive Desktop Agent, target checks and signed receipt.
+  if (oauthProbePath && tool==="desktop_interact") {
+    const result=await callWindowsOperation(String(req.headers.authorization||""),
+      "submit_windows_operation",{operation:args.operation,payload:args.payload});
+    if(result.unauthorized)return respond(res,200,ok(id,ownerChallenge()));
+    if(result.value)return respond(res,200,ok(id,{
+      content:[{type:"text",text:JSON.stringify(result.value)}],
+      structuredContent:result.value,isError:false
+    }));
+    return respond(res,200,ok(id,{
+      content:[{type:"text",text:result.error||"Desktop operation unavailable"}],isError:true
     }));
   }
   // Direct discoverable browser tools are narrow aliases of the same signed
