@@ -1,8 +1,10 @@
+import {DESKTOP_WRITE_OPERATIONS,validDesktopWritePayload} from "./desktop-operation-policy.mjs";
 // Deterministic routing. This module does not grant Windows privileges.
 const BROWSER=new Set(["browser_status","browser_connect","browser_tab_list","browser_snapshot",
  "browser_navigate","browser_click","browser_type","browser_navigate_back",
  "browser_tab_select","browser_disconnect"]);
-const DESKTOP=new Set(["desktop_health","window_list","screenshot","uia_tree","desktop_lease_status"]);
+const DESKTOP=new Set(["desktop_health","window_list","screenshot","uia_tree","desktop_lease_status",
+ ...DESKTOP_WRITE_OPERATIONS]);
 const TYPED=new Set(["file_read","file_read_lines","file_write","file_append","code_search",
  "audit_recent","process_sessions","terminal_sessions"]);
 const SYSTEM_LAUNCH=new Set(["exec","process_start","terminal_start"]);
@@ -28,6 +30,8 @@ export function planWindowsRoute(job){
  const {operation}=job,payload=job.payload??{},intent=job.intent??"auto";
  if(!isObj(payload)||!INTENTS.has(intent))return deny("INVALID_PARAMETERS");
  if("run_as" in payload)return deny("RUN_AS_OWNED_BY_ROUTER");
+ if(DESKTOP_WRITE_OPERATIONS.includes(operation)&&
+    !validDesktopWritePayload(operation,payload))return deny("INVALID_DESKTOP_ACTION");
  if(intent==="interactive_admin")return deny("INTERACTIVE_ADMIN_EXECUTOR_NOT_DEPLOYED");
  if(BROWSER.has(operation)||DESKTOP.has(operation)){
    if(intent==="system_maintenance")return deny("INTERACTIVE_CANNOT_USE_SESSION_0");
