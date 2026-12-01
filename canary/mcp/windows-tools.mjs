@@ -1,4 +1,5 @@
 import {BROWSER_OPERATIONS, validBrowserPayload} from "./browser-operation-policy.mjs";
+import {DESKTOP_WRITE_OPERATIONS,validDesktopWritePayload} from "./desktop-operation-policy.mjs";
 
 // Existing single owner + existing Supabase queue + existing Windows Agent.
 // No new Windows service, no new plugin, no extra secret on Render.
@@ -8,7 +9,7 @@ const OPERATIONS=[
   "powershell","exec","desktop_health","window_list","screenshot",
   "uia_tree","code_search","audit_recent","process_sessions","process_read",
   "terminal_sessions","terminal_read","desktop_lease_status",
-  ...BROWSER_OPERATIONS
+  ...DESKTOP_WRITE_OPERATIONS,...BROWSER_OPERATIONS
 ];
 export const WINDOWS_TOOLS=[
   {
@@ -53,7 +54,9 @@ export function validWindowsCall(tool,args){
     return keys==="operation,payload" && OPERATIONS.includes(args.operation) &&
       args.payload!==null&&typeof args.payload==="object"&&!Array.isArray(args.payload) &&
       (!BROWSER_OPERATIONS.includes(args.operation) ||
-       validBrowserPayload(args.operation,args.payload));
+       validBrowserPayload(args.operation,args.payload)) &&
+      (!DESKTOP_WRITE_OPERATIONS.includes(args.operation) ||
+       validDesktopWritePayload(args.operation,args.payload));
   return false;
 }
 export async function callWindowsOperation(bearer,tool,args,{timeout_ms=30000,fetchFn=fetch}={}){
