@@ -34,3 +34,38 @@ export function prepareRoutedWindowsRequest(args){
  return {ok:true,operation:plan.arguments.operation,payload:plan.arguments.payload,
    execution_plane:plan.execution_plane};
 }
+
+export const UAC_DECIDE_TOOL={
+ name:"uac_decide",
+ description:"Direct owner-OAuth Windows UAC Yes/No action on the real secure desktop, using the installed SYSTEM UI Automation bridge. For YES provide expected_app exactly as displayed in the Windows UAC prompt; no manual desktop action is required. For NO only decision is needed. Submits once and waits up to 12 seconds for the original Windows receipt; if still queued, poll_windows_operation with the returned original command_id/nonce. An input-injected or queued-only receipt is not proof that the requested application's action succeeded.",
+ inputSchema:{type:"object",properties:{
+   decision:{type:"string",enum:["YES","NO"]},
+   expected_app:{type:"string",minLength:1,maxLength:128,description:"Exact UAC application display name; required for YES"},
+   wait_seconds:{type:"integer",minimum:0,maximum:12}
+ },required:["decision"],additionalProperties:false},
+ securitySchemes:[{type:"oauth2",scopes:["openid","email"]}],
+ annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}
+};
+export function validUacDecideCall(args){
+ if(!args||typeof args!=="object"||Array.isArray(args))return false;
+ const keys=Object.keys(args);
+ if(keys.some(k=>!["decision","expected_app","wait_seconds"].includes(k)))return false;
+ if(args.wait_seconds!==undefined && (!Number.isInteger(args.wait_seconds) ||
+    args.wait_seconds<0 || args.wait_seconds>12))return false;
+ if(!["YES","NO"].includes(args.decision))return false;
+ if(args.decision==="NO" && args.expected_app!==undefined)return false;
+ if(args.decision==="YES" && (typeof args.expected_app!=="string" ||
+    args.expected_app.length<1 || args.expected_app.length>128 ||
+    args.expected_app.trim()!==args.expected_app ||
+    /[\r\n\x00-\x1f]/u.test(args.expected_app)))return false;
+ return true;
+}
+export function prepareUacDecideRequest(args){
+ if(!validUacDecideCall(args))return {ok:false,error:"INVALID_UAC_DECIDE_ARGUMENTS"};
+ const payload=args.decision==="YES"?
+    {uac_decision:"YES",expected_app:args.expected_app}:{uac_decision:"NO"};
+ const p=prepareRoutedWindowsRequest({operation:"powershell",
+    intent:"interactive_admin",payload});
+ if(!p.ok)return p;
+ return {...p,wait_seconds:args.wait_seconds??10};
+}
