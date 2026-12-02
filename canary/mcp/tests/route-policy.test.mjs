@@ -52,7 +52,11 @@ test("interactive administrator route accepts only fixed owner-bound UAC NO acti
  assert.match(p.payload.script,/--request NO/);
  assert.equal(toExistingWindowsCall({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"NO"}}).arguments.operation,"powershell");
 });
-test("arbitrary interactive admin GUI/PowerShell and unverified YES remain refused",()=>{
+test("fixed test-only YES routes to existing SYSTEM helper and other arbitrary actions refuse",()=>{
+ const yes=plan({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES_TEST_CMD"}});
+ assert.equal(yes.status,"planned");
+ assert.equal(yes.execution_plane,"cloud-admin-uac");
+ assert.match(yes.payload.script,/--request YES/);
  for(const payload of [{uac_decision:"YES"},{script:"whoami"},{uac_decision:"NO",script:"whoami"},{}]){
   assert.equal(plan({operation:"powershell",intent:"interactive_admin",payload}).status,"refused");
  }
