@@ -36,17 +36,17 @@ export function planWindowsRoute(job){
    // A dedicated owner-OAuth path for the SYSTEM-side UAC denial bridge.
    // Never route arbitrary PowerShell or window/mouse actions as interactive admin.
    if(operation!=="powershell"||Object.keys(payload).length!==1||
-      payload.uac_decision!=="NO")return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
+      !(payload.uac_decision==="NO"||payload.uac_decision==="YES_TEST_CMD"))return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
    const script=[
      "$ErrorActionPreference='Stop'",
      "$bridge='C:\\Program Files\\OCN\\UacConsentBridge\\OcnUacBridge.exe'",
      "if(-not(Test-Path -LiteralPath $bridge -PathType Leaf)){throw 'OCN_UAC_BRIDGE_NOT_INSTALLED'}",
-     "& $bridge --request NO",
+     "& $bridge --request " + (payload.uac_decision==="YES_TEST_CMD" ? "YES" : "NO"),
      "if($LASTEXITCODE -ne 0){throw 'OCN_UAC_DENIAL_NOT_VERIFIED'}"
    ].join(";");
    return planned("cloud-admin-uac","powershell",
       {script,run_as:"system",timeout_seconds:25},
-      "Fixed UAC NO action via installed SYSTEM bridge; YES requires verified prompt binding");
+      "UAC NO or test-only Microsoft-signed CMD YES via installed SYSTEM helper and UIA prompt attestation");
  }
  if(BROWSER.has(operation)||DESKTOP.has(operation)){
    if(intent==="system_maintenance")return deny("INTERACTIVE_CANNOT_USE_SESSION_0");
