@@ -42,9 +42,22 @@ test("SYSTEM command launches require explicit intent",()=>{
  assert.equal(plan({operation:"exec",payload:{argv:["whoami.exe"]}}).status,"refused");
  assert.equal(plan({operation:"exec",intent:"system_maintenance",payload:{argv:["whoami.exe"]}}).payload.run_as,"system");
 });
-test("privileged GUI cannot start before acceptance",()=>{
+test("interactive administrator route accepts only fixed owner-bound UAC NO action",()=>{
+ const p=plan({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"NO"}});
+ assert.equal(p.status,"planned");
+ assert.equal(p.operation,"powershell");
+ assert.equal(p.execution_plane,"cloud-admin-uac");
+ assert.equal(p.payload.run_as,"system");
+ assert.match(p.payload.script,/OcnUacBridge\.exe/);
+ assert.match(p.payload.script,/--request NO/);
+ assert.equal(toExistingWindowsCall({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"NO"}}).arguments.operation,"powershell");
+});
+test("arbitrary interactive admin GUI/PowerShell and unverified YES remain refused",()=>{
+ for(const payload of [{uac_decision:"YES"},{script:"whoami"},{uac_decision:"NO",script:"whoami"},{}]){
+  assert.equal(plan({operation:"powershell",intent:"interactive_admin",payload}).status,"refused");
+ }
  assert.deepEqual(plan({operation:"window_list",intent:"interactive_admin",payload:{}}),
- {status:"refused",reason:"INTERACTIVE_ADMIN_EXECUTOR_NOT_DEPLOYED"});
+  {status:"refused",reason:"INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION"});
 });
 test("typed Cloud Admin operations preserve required payload",()=>{
  const p=plan({operation:"file_read_lines",payload:{path:"C:\\Windows\\win.ini",offset:0,length:4}});
