@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ROUTED_WINDOWS_TOOL,validRoutedCall,prepareRoutedWindowsRequest} from "../router-mcp.mjs";
+import {ROUTED_WINDOWS_TOOL,validRoutedCall,prepareRoutedWindowsRequest,UAC_DECIDE_TOOL,validUacDecideCall,prepareUacDecideRequest} from "../router-mcp.mjs";
 test("OAuth tool discovery metadata is scoped to owner",()=>{
  assert.equal(ROUTED_WINDOWS_TOOL.name,"submit_routed_windows_operation");
  assert.deepEqual(ROUTED_WINDOWS_TOOL.securitySchemes,[{type:"oauth2",scopes:["openid","email"]}]);
@@ -71,4 +71,26 @@ test("schema-invalid operations and fields fail",()=>{
  {operation:"powershell",payload:{} ,intent:"something"},
  {},null];
  for(const job of cases)assert.equal(validRoutedCall(job),false);
+});
+
+test("direct UAC decision tool exposes owner-bound 1-call wait",()=>{
+ assert.equal(UAC_DECIDE_TOOL.name,"uac_decide");
+ assert.equal(UAC_DECIDE_TOOL.inputSchema.required[0],"decision");
+ assert.deepEqual(UAC_DECIDE_TOOL.securitySchemes,
+   [{type:"oauth2",scopes:["openid","email"]}]);
+ const yes={decision:"YES",expected_app:"Windows PowerShell 5.1"};
+ assert.equal(validUacDecideCall(yes),true);
+ const p=prepareUacDecideRequest(yes);
+ assert.equal(p.ok,true);
+ assert.equal(p.wait_seconds,10);
+ assert.equal(p.payload.run_as,"system");
+ assert.match(p.payload.script,/--request YES/);
+ assert.equal(prepareUacDecideRequest({decision:"NO",wait_seconds:12}).wait_seconds,12);
+ for(const bad of [{decision:"YES"},{decision:"YES",expected_app:""},
+     {decision:"YES",expected_app:"invalid\napp"},
+     {decision:"NO",expected_app:"Windows PowerShell 5.1"},
+     {decision:"YES",expected_app:"Windows PowerShell 5.1",wait_seconds:13},
+     {decision:"YES",expected_app:"Windows PowerShell 5.1",extra:"x"}]){
+   assert.equal(validUacDecideCall(bad),false);
+ }
 });
