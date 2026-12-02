@@ -34,15 +34,36 @@ export function validDesktopWritePayload(operation,payload){
   if(operation==="mouse_move")
     return only(p,["x","y"])&&coord(p.x)&&coord(p.y);
   if(operation==="mouse_click"){
-    if(!only(p,["expected_hwnd","expected_title_contains","x","y",
+    if(!positiveHandle(p.expected_hwnd)||!optionalText(p.expected_title_contains,256))
+      return false;
+    if(p.gesture==="drag"){
+      return only(p,["gesture","expected_hwnd","expected_title_contains",
+        "start_x","start_y","end_x","end_y","button","duration_ms","steps"]) &&
+        coord(p.start_x)&&coord(p.start_y)&&coord(p.end_x)&&coord(p.end_y) &&
+        (p.button===undefined||["left","right"].includes(p.button)) &&
+        (p.duration_ms===undefined||(Number.isSafeInteger(p.duration_ms)&&
+          p.duration_ms>=80&&p.duration_ms<=8000)) &&
+        (p.steps===undefined||(Number.isSafeInteger(p.steps)&&
+          p.steps>=4&&p.steps<=60));
+    }
+    if(p.gesture==="scroll"){
+      return only(p,["gesture","expected_hwnd","expected_title_contains",
+        "x","y","direction","notches"]) &&
+        ((p.x===undefined&&p.y===undefined)||
+         (coord(p.x)&&coord(p.y))) &&
+        (p.direction===undefined||["up","down","left","right"].includes(p.direction)) &&
+        (p.notches===undefined||(Number.isSafeInteger(p.notches)&&
+          p.notches>=1&&p.notches<=20));
+    }
+    if(p.gesture!==undefined&&p.gesture!=="click")return false;
+    if(!only(p,["gesture","expected_hwnd","expected_title_contains","x","y",
       "button","clicks","interval_ms"]))return false;
-    if(!positiveHandle(p.expected_hwnd)||!optionalText(p.expected_title_contains,256))return false;
     if((p.x===undefined)!==(p.y===undefined))return false;
     if(p.x!==undefined&&(!coord(p.x)||!coord(p.y)))return false;
     if(p.button!==undefined&&!["left","right","middle"].includes(p.button))return false;
     if(p.clicks!==undefined&&(!Number.isSafeInteger(p.clicks)||p.clicks<1||p.clicks>2))return false;
-    return p.interval_ms===undefined||Number.isSafeInteger(p.interval_ms)&&
-      p.interval_ms>=0&&p.interval_ms<=500;
+    return p.interval_ms===undefined||(Number.isSafeInteger(p.interval_ms)&&
+      p.interval_ms>=0&&p.interval_ms<=500);
   }
   if(operation==="keyboard_type")
     return only(p,["expected_hwnd","expected_title_contains","text","interval_ms"])&&
