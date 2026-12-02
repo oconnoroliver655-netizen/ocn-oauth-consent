@@ -52,6 +52,18 @@ test("interactive administrator route accepts only fixed owner-bound UAC NO acti
  assert.match(p.payload.script,/--request NO/);
  assert.equal(toExistingWindowsCall({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"NO"}}).arguments.operation,"powershell");
 });
+test("targeted YES transports exact app name as safe Base64 to the SYSTEM helper",()=>{
+ const p=plan({operation:"powershell",intent:"interactive_admin",
+    payload:{uac_decision:"YES",expected_app:"Windows Command Processor"}});
+ assert.equal(p.status,"planned");
+ assert.equal(p.execution_plane,"cloud-admin-uac");
+ assert.equal(p.payload.run_as,"system");
+ assert.match(p.payload.script,/--request YES V2luZG93cyBDb21tYW5kIFByb2Nlc3Nvcg==/);
+ for(const expected_app of [""," ", "x\n","x".repeat(129)]){
+   assert.equal(plan({operation:"powershell",intent:"interactive_admin",
+     payload:{uac_decision:"YES",expected_app}}).status,"refused");
+ }
+});
 test("fixed test-only YES routes to existing SYSTEM helper and other arbitrary actions refuse",()=>{
  const yes=plan({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES_TEST_CMD"}});
  assert.equal(yes.status,"planned");
