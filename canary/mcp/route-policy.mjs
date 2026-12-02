@@ -35,7 +35,7 @@ export function planWindowsRoute(job){
  if(intent==="interactive_admin"){
    // Owner OAuth is enforced by the MCP service. Keep interactive administration
    // as a typed request, not arbitrary GUI access or injected PowerShell.
-   if(operation!=="powershell")return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_UAC_ACTION");
+   if(operation!=="powershell")return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
    const decision=payload.uac_decision;
    const keys=Object.keys(payload);
    const isNo=decision==="NO" && keys.length===1;
@@ -46,7 +46,7 @@ export function planWindowsRoute(job){
      expectedApp.length<=128 && expectedApp===expectedApp.trim() &&
      !/[\r\n\x00-\x1f]/u.test(expectedApp);
    if(!(isNo||isLegacyTest||isTargetedYes))
-      return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_UAC_ACTION");
+      return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
    const encoded=isTargetedYes ? Buffer.from(expectedApp,"utf8").toString("base64") : "";
    const choice=isNo?"NO":"YES";
    const script=[
