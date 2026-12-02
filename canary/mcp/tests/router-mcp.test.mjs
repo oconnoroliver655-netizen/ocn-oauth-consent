@@ -30,7 +30,11 @@ test("interactive admin dispatches only fixed UAC NO to owner SYSTEM bridge",()=
  assert.match(request.payload.script,/OcnUacBridge\.exe/);
  assert.match(request.payload.script,/--request NO/);
 });
-test("other UAC choices and unrestricted admin GUI remain rejected",()=>{
+test("test-only Microsoft CMD YES reaches helper while arbitrary admin GUI rejects",()=>{
+ const yes=prepareRoutedWindowsRequest({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES_TEST_CMD"}});
+ assert.equal(yes.ok,true);
+ assert.equal(yes.execution_plane,"cloud-admin-uac");
+ assert.match(yes.payload.script,/--request YES/);
  for(const job of [
   {operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES"}},
   {operation:"powershell",intent:"interactive_admin",payload:{script:"whoami"}},
