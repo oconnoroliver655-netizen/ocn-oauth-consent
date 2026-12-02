@@ -33,20 +33,32 @@ export function planWindowsRoute(job){
  if(DESKTOP_WRITE_OPERATIONS.includes(operation)&&
     !validDesktopWritePayload(operation,payload))return deny("INVALID_DESKTOP_ACTION");
  if(intent==="interactive_admin"){
-   // A dedicated owner-OAuth path for the SYSTEM-side UAC denial bridge.
-   // Never route arbitrary PowerShell or window/mouse actions as interactive admin.
-   if(operation!=="powershell"||Object.keys(payload).length!==1||
-      !(payload.uac_decision==="NO"||payload.uac_decision==="YES_TEST_CMD"))return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
+   // Owner OAuth is enforced by the MCP service. Keep interactive administration
+   // as a typed request, not arbitrary GUI access or injected PowerShell.
+   if(operation!=="powershell")return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_UAC_ACTION");
+   const decision=payload.uac_decision;
+   const keys=Object.keys(payload);
+   const isNo=decision==="NO" && keys.length===1;
+   const isLegacyTest=decision==="YES_TEST_CMD" && keys.length===1;
+   const expectedApp=payload.expected_app;
+   const isTargetedYes=decision==="YES" && keys.length===2 &&
+     typeof expectedApp==="string" && expectedApp.length>=1 &&
+     expectedApp.length<=128 && expectedApp===expectedApp.trim() &&
+     !/[\r\n\x00-\x1f]/u.test(expectedApp);
+   if(!(isNo||isLegacyTest||isTargetedYes))
+      return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_UAC_ACTION");
+   const encoded=isTargetedYes ? Buffer.from(expectedApp,"utf8").toString("base64") : "";
+   const choice=isNo?"NO":"YES";
    const script=[
      "$ErrorActionPreference='Stop'",
      "$bridge='C:\\Program Files\\OCN\\UacConsentBridge\\OcnUacBridge.exe'",
      "if(-not(Test-Path -LiteralPath $bridge -PathType Leaf)){throw 'OCN_UAC_BRIDGE_NOT_INSTALLED'}",
-     "& $bridge --request " + (payload.uac_decision==="YES_TEST_CMD" ? "YES" : "NO"),
-     "if($LASTEXITCODE -ne 0){throw 'OCN_UAC_DENIAL_NOT_VERIFIED'}"
+     "& $bridge --request "+choice+(encoded?" "+encoded:""),
+     "if($LASTEXITCODE -ne 0){throw 'OCN_UAC_DECISION_NOT_VERIFIED'}"
    ].join(";");
    return planned("cloud-admin-uac","powershell",
-      {script,run_as:"system",timeout_seconds:25},
-      "UAC NO or test-only Microsoft-signed CMD YES via installed SYSTEM helper and UIA prompt attestation");
+     {script,run_as:"system",timeout_seconds:25},
+     "Owner-authenticated typed UAC decision; targeted YES verified against actual secure-desktop app name");
  }
  if(BROWSER.has(operation)||DESKTOP.has(operation)){
    if(intent==="system_maintenance")return deny("INTERACTIVE_CANNOT_USE_SESSION_0");
