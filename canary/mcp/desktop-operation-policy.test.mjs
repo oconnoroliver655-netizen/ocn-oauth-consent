@@ -63,3 +63,28 @@ test("Supabase Edge and Render use exactly the same desktop write validator",()=
   const edge=readFileSync(new URL("../../supabase/functions/ocn-owner-health-dispatch/desktop-operation-policy.mjs",import.meta.url),"utf8");
   assert.equal(edge,local);
 });
+
+test("mouse drag and scroll pass both owner and Edge validation",()=>{
+  const drag={gesture:"drag",expected_hwnd:H,expected_title_contains:"Notepad",
+    start_x:110,start_y:210,end_x:360,end_y:210,steps:18,duration_ms:500};
+  const scroll={gesture:"scroll",expected_hwnd:H,expected_title_contains:"Notepad",
+    x:500,y:250,direction:"down",notches:4};
+  for(const payload of [drag,scroll]){
+    assert.equal(validDesktopWritePayload("mouse_click",payload),true);
+    assert.equal(validRunWindowsCall({operation:"mouse_click",payload}),true);
+    assert.equal(prepareRoutedWindowsRequest({operation:"mouse_click",payload}).ok,true);
+  }
+});
+test("mouse gesture edge policy rejects unbounded actions",()=>{
+  const invalid=[
+    {gesture:"drag",expected_hwnd:H,start_x:1,start_y:1,end_x:2},
+    {gesture:"drag",expected_hwnd:H,start_x:1,start_y:1,end_x:2,end_y:2,steps:500},
+    {gesture:"scroll",expected_hwnd:H,notches:999},
+    {gesture:"scroll",expected_hwnd:H,direction:"clockwise"},
+    {gesture:"scroll",expected_hwnd:H,direction:"down",x:4},
+    {gesture:"drag",expected_hwnd:H,start_x:1,start_y:2,end_x:3,end_y:4,run_as:"system"}
+  ];
+  for(const payload of invalid){
+    assert.equal(validDesktopWritePayload("mouse_click",payload),false);
+  }
+});
