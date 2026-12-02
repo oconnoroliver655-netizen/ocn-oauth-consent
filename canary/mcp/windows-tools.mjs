@@ -362,7 +362,7 @@ export function sessionReadToWindowsCall(name,args){
 // supports this exact run_as value. Authentication and queue policy are unchanged.
 export const ADMIN_POWERSHELL_TOOL={
   name:"submit_admin_powershell",
-  description:"Run a noninteractive Windows PowerShell maintenance script as NT AUTHORITY\\SYSTEM via the existing Cloud Admin Agent. Use for Windows services, protected paths, scheduled tasks, and machine configuration. NOT for Chrome, windows, mouse, Flutter, GUI, or UAC secure desktop: use the Desktop Agent for interactive steps. Requires signed owner OAuth and existing local authorization policy. Returns only queued command_id and nonce; poll_windows_operation to get final status. Destructive or sensitive system changes still require appropriate authorization.",
+  description:"Run a noninteractive Windows PowerShell maintenance script as NT AUTHORITY\\SYSTEM via the existing Cloud Admin Agent. Use for Windows services, protected paths, scheduled tasks, and machine configuration. This shell itself is noninteractive. Owner-authenticated secure-desktop denials use the separate typed interactive_admin route to the installed SYSTEM bridge, not arbitrary PowerShell GUI injection. Requires signed owner OAuth and existing local authorization policy. Returns only queued command_id and nonce; poll_windows_operation to get final status. Destructive or sensitive system changes still require appropriate authorization.",
   inputSchema:{type:"object",properties:{
     script:{type:"string",minLength:1,maxLength:131072},
     timeout_seconds:{type:"integer",minimum:1,maximum:1800},
