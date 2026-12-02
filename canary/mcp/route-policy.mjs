@@ -32,7 +32,22 @@ export function planWindowsRoute(job){
  if("run_as" in payload)return deny("RUN_AS_OWNED_BY_ROUTER");
  if(DESKTOP_WRITE_OPERATIONS.includes(operation)&&
     !validDesktopWritePayload(operation,payload))return deny("INVALID_DESKTOP_ACTION");
- if(intent==="interactive_admin")return deny("INTERACTIVE_ADMIN_EXECUTOR_NOT_DEPLOYED");
+ if(intent==="interactive_admin"){
+   // A dedicated owner-OAuth path for the SYSTEM-side UAC denial bridge.
+   // Never route arbitrary PowerShell or window/mouse actions as interactive admin.
+   if(operation!=="powershell"||Object.keys(payload).length!==1||
+      payload.uac_decision!=="NO")return deny("INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION");
+   const script=[
+     "$ErrorActionPreference='Stop'",
+     "$bridge='C:\\Program Files\\OCN\\UacConsentBridge\\OcnUacBridge.exe'",
+     "if(-not(Test-Path -LiteralPath $bridge -PathType Leaf)){throw 'OCN_UAC_BRIDGE_NOT_INSTALLED'}",
+     "& $bridge --request NO",
+     "if($LASTEXITCODE -ne 0){throw 'OCN_UAC_DENIAL_NOT_VERIFIED'}"
+   ].join(";");
+   return planned("cloud-admin-uac","powershell",
+      {script,run_as:"system",timeout_seconds:25},
+      "Fixed UAC NO action via installed SYSTEM bridge; YES requires verified prompt binding");
+ }
  if(BROWSER.has(operation)||DESKTOP.has(operation)){
    if(intent==="system_maintenance")return deny("INTERACTIVE_CANNOT_USE_SESSION_0");
    return planned("desktop-user",operation,payload,"Requires logged-on user session");
