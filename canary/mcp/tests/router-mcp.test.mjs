@@ -19,10 +19,27 @@ test("explicit administrative request routes to SYSTEM",()=>{
  const q=prepareRoutedWindowsRequest({operation:"powershell",intent:"system_maintenance",payload:{script:"whoami /user"}});
  assert.equal(q.payload.run_as,"system");
 });
-test("interactive admin request refused with a meaningful reason",()=>{
- const job={operation:"window_list",intent:"interactive_admin",payload:{}};
+test("interactive admin dispatches only fixed UAC NO to owner SYSTEM bridge",()=>{
+ const job={operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"NO"}};
  assert.equal(validRoutedCall(job),true);
- assert.deepEqual(prepareRoutedWindowsRequest(job),{ok:false,error:"INTERACTIVE_ADMIN_EXECUTOR_NOT_DEPLOYED"});
+ const request=prepareRoutedWindowsRequest(job);
+ assert.equal(request.ok,true);
+ assert.equal(request.execution_plane,"cloud-admin-uac");
+ assert.equal(request.operation,"powershell");
+ assert.equal(request.payload.run_as,"system");
+ assert.match(request.payload.script,/OcnUacBridge\.exe/);
+ assert.match(request.payload.script,/--request NO/);
+});
+test("other UAC choices and unrestricted admin GUI remain rejected",()=>{
+ for(const job of [
+  {operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES"}},
+  {operation:"powershell",intent:"interactive_admin",payload:{script:"whoami"}},
+  {operation:"window_list",intent:"interactive_admin",payload:{}}
+ ]){
+  assert.equal(validRoutedCall(job),true);
+  assert.deepEqual(prepareRoutedWindowsRequest(job),
+   {ok:false,error:"INTERACTIVE_ADMIN_REQUIRES_TYPED_VERIFIED_UAC_ACTION"});
+ }
 });
 test("other rejected jobs never dispatch",()=>{
  const cases=[
