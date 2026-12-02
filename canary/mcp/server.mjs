@@ -32,11 +32,11 @@ const DIRECT_BROWSER_TOOLS = DIRECT_BROWSER_OPERATIONS.map(name=>({
 // typed MCP tool. This adds no new Windows privileges or alternative executor.
 const DESKTOP_INTERACT_TOOL=Object.freeze({
   name:"desktop_interact",
-  description:"Control the owner's existing Windows interactive Desktop Agent: window_focus/window_close, mouse_move/mouse_click, keyboard_type/key_press, uia_invoke/uia_set_value. Click and keystroke payloads MUST carry the currently verified expected_hwnd (and optionally expected_title_contains); the agent rechecks the foreground and takes a short-lived desktop lease. No elevated GUI, no UAC bypass. Returns queued command_id/nonce; poll_windows_operation for the actual result.",
+  description:"Control the owner's Windows Desktop Agent: focus/close windows, mouse move/click/drag/scroll via mouse_click gesture, fast Unicode keyboard_type, key presses and UI Automation controls. Click and keystroke payloads MUST carry the currently verified expected_hwnd (and optionally expected_title_contains); the agent rechecks the foreground and takes a short-lived desktop lease. No elevated GUI, no UAC bypass. Returns queued command_id/nonce; poll_windows_operation for the actual result.",
   inputSchema:{type:"object",properties:{
     operation:{type:"string",enum:DESKTOP_WRITE_OPERATIONS},
     payload:{type:"object",additionalProperties:true,
-      description:"Operation-specific fields. mouse_move: x,y. mouse_click: expected_hwnd, optional expected_title_contains,x,y,button,clicks,interval_ms. keyboard_type: expected_hwnd,text, optional expected_title_contains,interval_ms. key_press: expected_hwnd,key, optional modifiers,expected_title_contains. window_focus/window_close: hwnd. uia_invoke: hwnd and name or automation_id. uia_set_value: hwnd,name or automation_id,value."}
+      description:"Operation-specific fields. mouse_move: x,y. mouse_click: expected_hwnd and optional expected_title_contains; ordinary click uses x,y,button,clicks,interval_ms; gesture=drag uses start_x,start_y,end_x,end_y,steps,duration_ms; gesture=scroll uses x,y,direction(up/down/left/right),notches. keyboard_type: expected_hwnd,text, optional expected_title_contains,interval_ms; long text auto-pastes via clipboard when original clipboard is safe plain text, otherwise uses paced typing. key_press: expected_hwnd,key, optional modifiers,expected_title_contains. window_focus/window_close: hwnd. uia_invoke: hwnd and name or automation_id. uia_set_value: hwnd,name or automation_id,value."}
   },required:["operation","payload"],additionalProperties:false},
   securitySchemes:[{type:"oauth2",scopes:["openid","email"]}],
   annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}
