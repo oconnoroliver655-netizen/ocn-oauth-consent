@@ -30,6 +30,14 @@ test("interactive admin dispatches only fixed UAC NO to owner SYSTEM bridge",()=
  assert.match(request.payload.script,/OcnUacBridge\.exe/);
  assert.match(request.payload.script,/--request NO/);
 });
+test("targeted YES reaches same signed SYSTEM queue without a second browser interaction",()=>{
+ const r=prepareRoutedWindowsRequest({operation:"powershell",intent:"interactive_admin",
+   payload:{uac_decision:"YES",expected_app:"NexaDesk"}});
+ assert.equal(r.ok,true);
+ assert.equal(r.execution_plane,"cloud-admin-uac");
+ assert.equal(r.payload.run_as,"system");
+ assert.match(r.payload.script,/--request YES TmV4YURlc2s=/);
+});
 test("test-only Microsoft CMD YES reaches helper while arbitrary admin GUI rejects",()=>{
  const yes=prepareRoutedWindowsRequest({operation:"powershell",intent:"interactive_admin",payload:{uac_decision:"YES_TEST_CMD"}});
  assert.equal(yes.ok,true);
