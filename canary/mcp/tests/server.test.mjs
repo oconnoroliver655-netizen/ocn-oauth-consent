@@ -100,7 +100,10 @@ test("OAuth test route advertises protected probe and returns MCP tool-level cha
   assert.equal(byName.get("read_process_output").annotations.readOnlyHint,true);
   assert.equal(byName.get("read_terminal_output").annotations.readOnlyHint,true);
   assert.deepEqual(list[1].securitySchemes,[{type:"oauth2",scopes:["openid","email"]}]);
-  for(const auth of [{},{"authorization":"Bearer forged"}]){
+  // Without a bearer, challenge without contacting the upstream service.
+  // A forged bearer is tested with a mocked explicit 401 below; tests must
+  // not depend on the current Supabase quota or make a live network request.
+  for(const auth of [{}]){
     const r=await httpFetch(base+"/mcp-oauth",{method:"POST",headers:headers(auth),
       body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/call",
         params:{name:"owner_auth_probe",arguments:{}}})});
@@ -110,6 +113,38 @@ test("OAuth test route advertises protected probe and returns MCP tool-level cha
     assert.match(response.result._meta["mcp/www_authenticate"][0],/resource_metadata=/);
     assert.match(response.result._meta["mcp/www_authenticate"][0],/error="invalid_token"/);
     assert.match(response.result._meta["mcp/www_authenticate"][0],/error_description=/);
+  }
+});
+test("upstream quota is a service failure, not an expired OAuth token", async()=>{
+  const original=globalThis.fetch;
+  try {
+    for(const [status,challenge] of [[401,true],[402,false],[429,false],[503,false],[403,false]]) {
+      globalThis.fetch=async()=>({status,json:async()=>({error:"upstream_failure"})});
+      const r=await httpFetch(base+"/mcp-oauth",{
+        method:"POST",headers:headers({authorization:"Bearer test-owner-token"}),
+        body:JSON.stringify({jsonrpc:"2.0",id:88,method:"tools/call",
+          params:{name:"owner_auth_probe",arguments:{}}})
+      });
+      assert.equal(r.status,200);
+      const result=(await r.json()).result;
+      assert.equal(result.isError,true);
+      assert.equal(Boolean(result._meta?.["mcp/www_authenticate"]),challenge,
+        "HTTP "+status);
+      if(status===402 || status===429 || status===503)
+        assert.match(result.content[0].text,/unavailable/);
+    }
+    // A genuine positive validation continues to work without leaking token.
+    globalThis.fetch=async()=>({status:200,json:async()=>({
+      ok:true,owner_verified:true,machine_control:false
+    })});
+    const r=await httpFetch(base+"/mcp-oauth",{
+      method:"POST",headers:headers({authorization:"Bearer test-owner-token"}),
+      body:JSON.stringify({jsonrpc:"2.0",id:89,method:"tools/call",
+        params:{name:"owner_auth_probe",arguments:{}}})
+    });
+    assert.equal((await r.json()).result.structuredContent.owner_verified,true);
+  } finally {
+    globalThis.fetch=original;
   }
 });
 test("health-only tools require signed owner and never expose file/shell",async()=>{
