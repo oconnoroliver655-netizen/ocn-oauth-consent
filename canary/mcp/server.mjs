@@ -13,6 +13,7 @@ const ciBackend = createCiBackend();
 // token validator, not in client-supplied JSON or this publicly exposed host.
 import { createServer } from "node:http";
 import {summarizeSessionContext} from "./session-context-probe.mjs";
+import {verifyOwnerOAuthSession} from "./owner-oauth-validator.mjs";
 import {createRequestTelemetry,classifyRequestOrigin} from "./request-telemetry.mjs";
 const DIRECT_BROWSER_OPERATIONS = Object.freeze([
   "browser_status","browser_connect","browser_tab_list","browser_snapshot"
@@ -314,43 +315,31 @@ async function handle(req,res){
     return respond(res,200,ok(id,{content:[{type:"text",text:'{"pong":true,"privileged":false}'}],
       structuredContent:{pong:true,privileged:false},isError:false}));
   if (oauthProbePath && (tool==="owner_auth_probe" || tool==="session_context_probe")){
-    // A real signed owner/session check is required; never accept a dummy bearer.
-    // The validator is separately pinned and has NO machine-control actions.
-    let verified=false;
-    const bearer=String(req.headers.authorization||"");
-    if (bearer.startsWith("Bearer ") && bearer.length<=8200) {
-      try {
-        const result=await fetch(
-          "https://ouxniljtjxnrkwakkvbv.supabase.co/functions/v1/ocn-oauth-validator",{
-          method:"POST",
-          headers:{"content-type":"application/json","authorization":bearer},
-          body:JSON.stringify({action:"owner_auth_probe"}),
-          signal:AbortSignal.timeout(6000),
-        });
-        const body=await result.json();
-        verified=result.status===200 && body?.ok===true && body?.owner_verified===true &&
-          body?.machine_control===false;
-      } catch {
-        verified=false;
-      }
-    }
-    if (verified && tool==="session_context_probe") {
+    // Fail closed on a validator outage, but do not mislabel HTTP 402/429
+    // as an expired credential. A challenge is emitted only for a missing
+    // bearer or an explicit 401 from the pinned identity validator.
+    const authorization=await verifyOwnerOAuthSession(req.headers.authorization||"");
+    if (authorization==="verified" && tool==="session_context_probe") {
       const summary={...summarizeSessionContext(message.params._meta),owner_oauth_verified:true};
       return respond(res,200,ok(id,{
         content:[{type:"text",text:JSON.stringify(summary)}],
         structuredContent:summary,isError:false
       }));
     }
-    if (verified) return respond(res,200,ok(id,{
+    if (authorization==="verified") return respond(res,200,ok(id,{
       content:[{type:"text",text:"Verified owner OAuth session. No machine permissions."}],
       structuredContent:{owner_verified:true,privileged:false},isError:false
     }));
-    const challenge='Bearer resource_metadata="'+ORIGIN+
-      '/.well-known/oauth-protected-resource", error="invalid_token", error_description="Verified owner OAuth session required", scope="openid email"';
+    if (authorization==="auth_required")
+      return respond(res,200,ok(id,ownerChallenge()));
+    // Neither response includes mcp/www_authenticate. Denied means policy;
+    // unavailable means quota, throttling, timeout or invalid upstream reply.
+    const unavailable=authorization==="service_unavailable";
     return respond(res,200,ok(id,{
-      content:[{type:"text",text:"Authentication required. No machine permissions."}],
-      isError:true,
-      _meta:{"mcp/www_authenticate":[challenge]}
+      content:[{type:"text",text:unavailable ?
+        "Owner verification service unavailable; no reauthentication requested." :
+        "Owner session is not authorized for this resource."}],
+      isError:true
     }));
   }
   if (oauthProbePath && tool==="submit_optional_diagnostic") {

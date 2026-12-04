@@ -25,6 +25,7 @@ jobs:
         run: |
           node --version
           node --check canary/mcp/server.mjs
+          node --check canary/mcp/owner-oauth-validator.mjs
           node --check canary/mcp/tests/server.test.mjs
           node --check canary/mcp/windows-tools.mjs
           node --check canary/mcp/desktop-operation-policy.mjs
@@ -42,6 +43,7 @@ jobs:
           node --check canary/mcp/tests/optional-diagnostic-admission.test.mjs
           node --check canary/mcp/tests/optional-diagnostic-mcp-e2e-mock.test.mjs
           node --test canary/mcp/desktop-operation-policy.test.mjs
+          node --test canary/mcp/tests/owner-oauth-validator.test.mjs
           node --test canary/mcp/tests/server.test.mjs canary/mcp/tests/admin-power-routing.test.mjs canary/mcp/tests/windows-single-call.test.mjs canary/mcp/tests/route-policy.test.mjs canary/mcp/tests/router-mcp.test.mjs canary/mcp/tests/optional-diagnostic-admission.test.mjs canary/mcp/tests/optional-diagnostic-mcp-e2e-mock.test.mjs tests/queue-pressure-edge.test.mjs
       - name: No privileged dependencies or credentials
         run: |
